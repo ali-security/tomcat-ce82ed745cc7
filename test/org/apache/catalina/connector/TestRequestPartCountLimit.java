@@ -57,6 +57,10 @@ public class TestRequestPartCountLimit extends TomcatBaseTest {
 
     private static final int MAX_PART_COUNT = 3;
 
+    private static final int DEFAULT_MAX_PART_COUNT = 50;
+
+    private static final int DEFAULT_MAX_PART_HEADER_SIZE = 512;
+
 
     /*
      * A request whose part count exceeds maxPartCount must be rejected, even
@@ -106,23 +110,65 @@ public class TestRequestPartCountLimit extends TomcatBaseTest {
 
 
     /*
-     * The default maxPartHeaderSize is the fixed limit that applied before it
-     * was configurable, so part headers accepted before are still accepted.
+     * A default installation must limit the number of parts. With no explicit
+     * configuration at all, a request with more than the default of 50 parts
+     * must be rejected.
      */
     @Test
-    public void testDefaultMaxPartHeaderSize() throws Exception {
-        Assert.assertEquals(10240, new Connector().getMaxPartHeaderSize());
-        String response = doTestUpload(MAX_PART_COUNT, 1, null, 9000);
+    public void testDefaultMaxPartCountExceeded() throws Exception {
+        Assert.assertEquals(DEFAULT_MAX_PART_COUNT, new Connector().getMaxPartCount());
+        String response = doTestUpload(null, DEFAULT_MAX_PART_COUNT + 1, null, 0);
+        Assert.assertEquals("RESULT:IOException:FileCountLimitExceededException:published=0", response);
+    }
+
+
+    /*
+     * With no explicit configuration, a request with exactly the default
+     * number of parts must still be accepted.
+     */
+    @Test
+    public void testDefaultMaxPartCountWithin() throws Exception {
+        String response = doTestUpload(null, DEFAULT_MAX_PART_COUNT, null, 0);
+        Assert.assertEquals("RESULT:parts=" + DEFAULT_MAX_PART_COUNT + ":published=" + DEFAULT_MAX_PART_COUNT,
+                response);
+    }
+
+
+    /*
+     * A default installation must limit the size of the headers of each part.
+     * With no explicit configuration at all, part headers larger than the
+     * default of 512 bytes must be rejected.
+     */
+    @Test
+    public void testDefaultMaxPartHeaderSizeExceeded() throws Exception {
+        Assert.assertEquals(DEFAULT_MAX_PART_HEADER_SIZE, new Connector().getMaxPartHeaderSize());
+        String response = doTestUpload(null, 1, null, 1000);
+        Assert.assertEquals("RESULT:IllegalStateException:SizeLimitExceededException:published=0", response);
+    }
+
+
+    /*
+     * With no explicit configuration, part headers within the default of 512
+     * bytes must still be accepted.
+     */
+    @Test
+    public void testDefaultMaxPartHeaderSizeWithin() throws Exception {
+        String response = doTestUpload(null, 1, null, 300);
         Assert.assertEquals("RESULT:parts=1:published=1", response);
     }
 
 
     private String doTestUpload(int maxPartCount, int partCount) throws Exception {
-        return doTestUpload(maxPartCount, partCount, null, 0);
+        return doTestUpload(Integer.valueOf(maxPartCount), partCount, null, 0);
     }
 
 
-    private String doTestUpload(int maxPartCount, int partCount, Integer maxPartHeaderSize, int headerPadding)
+    /*
+     * A null maxPartCount leaves both maxParameterCount and maxPartCount at
+     * their defaults. A null maxPartHeaderSize leaves maxPartHeaderSize at its
+     * default.
+     */
+    private String doTestUpload(Integer maxPartCount, int partCount, Integer maxPartHeaderSize, int headerPadding)
             throws Exception {
 
         Tomcat tomcat = getTomcatInstance();
@@ -145,9 +191,11 @@ public class TestRequestPartCountLimit extends TomcatBaseTest {
         w.setMultipartConfigElement(new MultipartConfigElement(uploadDir.getAbsolutePath(), -1, -1, 1));
         ctx.addServletMappingDecoded("/", "parts");
 
-        // Disable the parameter based limit so only maxPartCount can reject
-        tomcat.getConnector().setMaxParameterCount(-1);
-        tomcat.getConnector().setMaxPartCount(maxPartCount);
+        if (maxPartCount != null) {
+            // Disable the parameter based limit so only maxPartCount can reject
+            tomcat.getConnector().setMaxParameterCount(-1);
+            tomcat.getConnector().setMaxPartCount(maxPartCount.intValue());
+        }
         if (maxPartHeaderSize != null) {
             tomcat.getConnector().setMaxPartHeaderSize(maxPartHeaderSize.intValue());
         }

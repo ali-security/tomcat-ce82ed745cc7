@@ -190,17 +190,17 @@ public class Connector extends LifecycleMBeanBase  {
 
     /**
      * The maximum total number of parts permitted in a multipart/form-data
-     * request, in addition to maxParameterCount. 10000 by default. A value of
+     * request, in addition to maxParameterCount. 50 by default. A value of
      * less than 0 means no limit.
      */
-    private int maxPartCount = 10000;
+    private int maxPartCount = 50;
 
     /**
      * The maximum number of header bytes permitted per part in a
-     * multipart/form-data request. 10240 by default. A value of -1 means no
+     * multipart/form-data request. 512 by default. A value of -1 means no
      * limit.
      */
-    private int maxPartHeaderSize = 10240;
+    private int maxPartHeaderSize = 512;
 
     /**
      * Maximum size of a POST which will be automatically parsed by the
